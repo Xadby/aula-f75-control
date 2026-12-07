@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use openf75::{
     audio::AudioViz,
     device::{self, Colour, Device, Kind},
-    layout::{EFFECTS, Effect, KEYS, Key, SLEEP_TABLE},
+    layout::{Effect, Key, EFFECTS, KEYS, SLEEP_TABLE},
     macros::Macro,
-    proto::{KeyAction, KeyCode, PerKey},
+    proto::{KeyAction, KeyCode},
     storage::{self, Profile},
 };
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,7 @@ fn layout() -> Vec<Key> {
 
 #[tauri::command(async)]
 fn status(state: State<'_, AppState>) -> Result<Status, String> {
-    let oem_running = device::oem_running();
+    let oem_running = device::oem_running().map_err(err)?;
     let disconnected = |e: String| Status {
         connected: false,
         kind: None,
@@ -123,7 +123,7 @@ fn status(state: State<'_, AppState>) -> Result<Status, String> {
         }),
         online: Some(online),
         oem_running,
-        writable_error: dev.writable_with(oem_running, online).err().map(err),
+        writable_error: dev.writable_with(Ok(oem_running), online).err().map(err),
     })
 }
 
@@ -139,7 +139,9 @@ fn read_lighting(state: State<'_, AppState>) -> Result<Lighting, String> {
             palette: (0..20)
                 .map(|r| std::array::from_fn(|s| table.get(r, s).unwrap_or([0; 3])))
                 .collect(),
-            perkey: (0..126).map(|m| pk.get(m as u8).unwrap_or([0; 3])).collect(),
+            perkey: (0..126)
+                .map(|m| pk.get(m as u8).unwrap_or([0; 3]))
+                .collect(),
         })
     })
 }
@@ -166,7 +168,7 @@ fn apply_perkey(state: State<'_, AppState>, colours: Vec<(u8, [u8; 3])>) -> Resu
     state.with_dev(|dev| {
         let mut pk = dev.perkey()?;
         for (m, rgb) in &colours {
-            pk.set(*m, *rgb);
+            pk.set(*m, *rgb)?;
         }
         dev.apply_perkey(&pk)
     })
@@ -250,41 +252,40 @@ fn set_debounce(state: State<'_, AppState>, value: u8) -> Result<(), String> {
 
 #[tauri::command(async)]
 fn set_knob(state: State<'_, AppState>, volume: bool) -> Result<(), String> {
-    state.with_dev(|dev| {
-        let mut led = dev.led()?;
-        led.set_knob_volume(volume);
-        dev.set_led(&led)
-    })
+    state.with_dev(|dev| dev.set_knob_volume(volume))
 }
 
 #[tauri::command(async)]
-fn get_power(state: State<'_, AppState>) -> Result<(Option<u32>, u8, bool), String> {
+fn get_power(state: State<'_, AppState>) -> Result<(Option<u32>, u8, Option<bool>), String> {
     state.with_dev(|dev| {
         let led = dev.led()?;
         let hw = led.0[0x18];
         let secs = SLEEP_TABLE.iter().find(|(_, h)| *h == hw).map(|(s, _)| *s);
-        Ok((secs, led.0[3], led.knob_volume()))
+        let knob = (dev.kind == Kind::Dongle).then(|| led.knob_volume());
+        Ok((secs, led.0[3], knob))
     })
 }
 
 #[tauri::command(async)]
 fn factory_reset(state: State<'_, AppState>) -> Result<(), String> {
-    state.with_dev(|dev| dev.factory_reset())
+    state.with_dev(|dev| {
+        storage::backup_device(dev)?;
+        dev.factory_reset()
+    })
 }
 
 #[tauri::command(async)]
 fn backup_now(state: State<'_, AppState>) -> Result<String, String> {
-    state.with_dev(|dev| {
-        let mut snap = dev.snapshot()?;
-        snap.macros = storage::load_macros()?;
-        Ok(storage::write_backup(&snap)?.display().to_string())
-    })
+    state.with_dev(|dev| Ok(storage::backup_device(dev)?.display().to_string()))
 }
 
 #[tauri::command(async)]
 fn restore_backup(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let snap = storage::load_snapshot(std::path::Path::new(&path)).map_err(err)?;
-    state.with_dev(|dev| dev.restore(&snap))
+    state.with_dev(|dev| {
+        storage::backup_device(dev)?;
+        dev.restore(&snap)
+    })
 }
 
 #[tauri::command(async)]
@@ -305,6 +306,7 @@ fn save_profile(state: State<'_, AppState>, name: String) -> Result<(), String> 
 fn apply_profile(state: State<'_, AppState>, name: String) -> Result<(), String> {
     let profile = storage::load_profile(&name).map_err(err)?;
     state.with_dev(|dev| {
+        storage::backup_device(dev)?;
         dev.restore(&profile.snapshot)?;
         storage::write_macros_file(&profile.snapshot.macros)
     })

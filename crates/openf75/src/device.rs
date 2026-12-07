@@ -10,6 +10,8 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use anyhow::Context;
 use anyhow::{bail, ensure, Result};
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 use serde::{Deserialize, Serialize};
@@ -112,7 +114,7 @@ pub fn open() -> Result<Device> {
             i.release_number(),
         )
     } else {
-        bail!("Teclado AULA F75 não encontrado (cabo ou receptor 2.4G)");
+        bail!("AULA F75 não encontrado por USB-C ou receptor 2.4G. Bluetooth não é suportado.");
     };
     let mut dev = Device {
         t,
@@ -137,18 +139,29 @@ fn hex(b: &[u8]) -> String {
 
 /// OemDrv.exe is Windows-only; elsewhere it is never running.
 #[cfg(windows)]
-pub fn oem_running() -> bool {
-    Command::new("tasklist")
+pub fn oem_running() -> Result<bool> {
+    let output = Command::new("tasklist")
         .args(["/FI", "IMAGENAME eq OemDrv.exe", "/NH"])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains("OemDrv.exe"))
-        .unwrap_or(false)
+        .context("não foi possível verificar se o software da AULA está aberto")?;
+    ensure!(
+        output.status.success(),
+        "tasklist falhou ao verificar o software da AULA"
+    );
+    Ok(String::from_utf8_lossy(&output.stdout).contains("OemDrv.exe"))
 }
 
 #[cfg(not(windows))]
-pub fn oem_running() -> bool {
-    false
+pub fn oem_running() -> Result<bool> {
+    Ok(false)
+}
+
+fn ensure_oem_not_running(oem: Result<bool>) -> Result<()> {
+    if oem? {
+        bail!("Feche o software da AULA (OemDrv.exe) antes de gravar");
+    }
+    Ok(())
 }
 
 fn fixed<const N: usize>(v: &[u8], what: &str) -> Result<[u8; N]> {
@@ -156,8 +169,78 @@ fn fixed<const N: usize>(v: &[u8], what: &str) -> Result<[u8; N]> {
         .map_err(|_| anyhow::anyhow!("snapshot inválido: {what}"))
 }
 
+fn validate_layer(data: &[u8; 512], n: u8) -> Result<()> {
+    if data.iter().all(|&b| b == 0) || data.iter().all(|&b| b == 0xFF) {
+        bail!("camada {n} vazia ou inválida");
+    }
+    Ok(())
+}
+
+fn verify_readback(expected: &[u8], actual: &[u8], what: &str) -> Result<()> {
+    ensure!(
+        expected == actual,
+        "leitura após gravação divergente: {what}"
+    );
+    Ok(())
+}
+
+fn ensure_knob_supported(kind: Kind) -> Result<()> {
+    ensure!(
+        kind == Kind::Dongle,
+        "configuração da rodinha não foi validada no cabo; use o receptor 2.4G"
+    );
+    Ok(())
+}
+
+fn ensure_palette_supported(kind: Kind) -> Result<()> {
+    ensure!(
+        kind == Kind::Cable,
+        "paleta RGB não é suportada no receptor 2.4G"
+    );
+    Ok(())
+}
+
+struct RestoreData {
+    led: LedBlock,
+    table: Option<PaletteTable>,
+    perkey: PerKey,
+    layers: [[u8; 512]; 2],
+    macros: Option<Vec<u8>>,
+}
+
+fn prepare_restore(s: &Snapshot) -> Result<RestoreData> {
+    let led = LedBlock(fixed(&s.led, "LED")?);
+    led.validate()?;
+    let table = if s.table.is_empty() {
+        None
+    } else {
+        let table = PaletteTable(fixed(&s.table, "paleta")?);
+        table.validate()?;
+        Some(table)
+    };
+    let perkey = PerKey(fixed(&s.perkey, "por tecla")?);
+    let layers = [
+        fixed(&s.layers[0], "camada 0")?,
+        fixed(&s.layers[1], "camada 1")?,
+    ];
+    validate_layer(&layers[0], 0)?;
+    validate_layer(&layers[1], 1)?;
+    let macros = if s.macros.is_empty() {
+        None
+    } else {
+        Some(crate::macros::encode_buffer(&s.macros)?)
+    };
+    Ok(RestoreData {
+        led,
+        table,
+        perkey,
+        layers,
+        macros,
+    })
+}
+
 impl Device {
-    pub fn writable_with(&self, oem: bool, online: bool) -> Result<()> {
+    pub fn writable_with(&self, oem: Result<bool>, online: bool) -> Result<()> {
         if self.kind == Kind::Cable {
             match self.psd {
                 Some(p) if KNOWN_PSD.contains(&p) => {}
@@ -167,9 +250,7 @@ impl Device {
                 ),
             }
         }
-        if oem {
-            bail!("Feche o software da AULA (OemDrv.exe) antes de gravar");
-        }
+        ensure_oem_not_running(oem)?;
         if self.kind == Kind::Dongle && !online {
             bail!("Teclado dormindo ou desligado: pressione uma tecla");
         }
@@ -208,7 +289,9 @@ impl Device {
 
     pub fn set_led(&self, b: &LedBlock) -> Result<()> {
         self.writable()?;
-        self.put_led(b)
+        self.put_led(b)?;
+        let actual = self.led()?;
+        verify_readback(&b.0, &actual.0, "bloco LED")
     }
 
     /// The device palette, or `None` when it cannot be read (the receiver never answers 0x49).
@@ -227,8 +310,14 @@ impl Device {
     }
 
     pub fn set_table(&self, t: &PaletteTable) -> Result<()> {
+        ensure_palette_supported(self.kind)?;
+        t.validate()?;
         self.writable()?;
-        self.put_table(t)
+        self.put_table(t)?;
+        let actual = self
+            .table_read()
+            .ok_or_else(|| anyhow::anyhow!("não foi possível ler a paleta após gravá-la"))?;
+        verify_readback(&t.0, &actual.0, "paleta RGB")
     }
 
     pub fn layer(&self, n: u8) -> Result<[u8; 512]> {
@@ -237,9 +326,7 @@ impl Device {
             .read(Cmd::Matrix, n, 512)?
             .try_into()
             .map_err(|_| anyhow::anyhow!("camada {n}: tamanho inválido"))?;
-        if a.iter().all(|&b| b == 0) || a.iter().all(|&b| b == 0xFF) {
-            bail!("camada {n} vazia ou inválida");
-        }
+        validate_layer(&a, n)?;
         Ok(a)
     }
 
@@ -249,7 +336,9 @@ impl Device {
         let cur = self.layer(n)?;
         let mut d = *data;
         d[508..512].copy_from_slice(&cur[508..512]);
-        self.put_layer(n, &d)
+        self.put_layer(n, &d)?;
+        let actual = self.layer(n)?;
+        verify_readback(&d, &actual, "mapa de teclas")
     }
 
     pub fn perkey(&self) -> Result<PerKey> {
@@ -259,10 +348,13 @@ impl Device {
 
     pub fn set_perkey(&self, p: &PerKey) -> Result<()> {
         self.writable()?;
-        self.put_perkey(p)
+        self.put_perkey(p)?;
+        let actual = self.perkey()?;
+        verify_readback(&p.0, &actual.0, "cores por tecla")
     }
 
     /// Writes the raw macro buffer. Receiver: 512-byte pages with sub = page.
+    /// The device has no supported macro read-back command.
     pub fn set_macros(&self, buf: &[u8]) -> Result<()> {
         self.writable()?;
         self.put_macros(buf)
@@ -277,6 +369,16 @@ impl Device {
     pub fn factory_reset(&self) -> Result<()> {
         self.writable()?;
         self.send(Cmd::Reset, 0, &[0])
+    }
+
+    pub fn set_knob_volume(&self, volume: bool) -> Result<()> {
+        ensure_knob_supported(self.kind)?;
+        self.writable()?;
+        let mut led = self.led()?;
+        led.set_knob_volume(volume);
+        self.put_led(&led)?;
+        let actual = self.led()?;
+        verify_readback(&led.0, &actual.0, "função da rodinha")
     }
 
     pub fn apply_effect(
@@ -311,8 +413,14 @@ impl Device {
         };
         led.set_effect(row, brightness, speed, nibble)?;
         self.put_led(&led)?;
+        let actual_led = self.led()?;
+        verify_readback(&led.0, &actual_led.0, "efeito de iluminação")?;
         if let (Some(t), true) = (&table, row != SELF_DEFINE_ROW) {
             self.put_table(t)?;
+            let actual_table = self
+                .table_read()
+                .ok_or_else(|| anyhow::anyhow!("não foi possível ler a paleta após gravá-la"))?;
+            verify_readback(&t.0, &actual_table.0, "cor personalizada")?;
         }
         Ok(())
     }
@@ -323,7 +431,11 @@ impl Device {
         let (b, s, n) = led.slot(SELF_DEFINE_ROW).unwrap_or((0, 0, 0));
         led.set_effect(SELF_DEFINE_ROW, b, s, n)?;
         self.put_led(&led)?;
-        self.put_perkey(p)
+        self.put_perkey(p)?;
+        let actual_led = self.led()?;
+        verify_readback(&led.0, &actual_led.0, "modo por tecla")?;
+        let actual_perkey = self.perkey()?;
+        verify_readback(&p.0, &actual_perkey.0, "cores por tecla")
     }
 
     pub fn snapshot(&self) -> Result<Snapshot> {
@@ -337,26 +449,44 @@ impl Device {
     }
 
     pub fn restore(&self, s: &Snapshot) -> Result<()> {
+        let restore = prepare_restore(s)?;
         self.writable()?;
-        let l0: [u8; 512] = fixed(&s.layers[0], "camada 0")?;
-        let l1: [u8; 512] = fixed(&s.layers[1], "camada 1")?;
-        self.put_layer(0, &l0)?;
-        self.put_layer(1, &l1)?;
-        if !s.macros.is_empty() {
-            self.put_macros(&crate::macros::encode_buffer(&s.macros)?)?;
+        self.put_layer(0, &restore.layers[0])?;
+        self.put_layer(1, &restore.layers[1])?;
+        if let Some(macros) = &restore.macros {
+            self.put_macros(macros)?;
             storage::write_macros_file(&s.macros)?;
         }
-        let led = LedBlock(fixed(&s.led, "LED")?);
         // Observed on the receiver: per-key data is only kept when written while self-define is selected.
-        let mut tmp = led.clone();
+        let mut tmp = restore.led.clone();
         let (b, sp, n) = tmp.slot(SELF_DEFINE_ROW).unwrap_or((0, 0, 0));
         tmp.set_effect(SELF_DEFINE_ROW, b, sp, n)?;
         self.put_led(&tmp)?;
-        self.put_perkey(&PerKey(fixed(&s.perkey, "por tecla")?))?;
-        self.put_led(&led)?;
-        if !s.table.is_empty() && matches!(self.t, Transport::Cable(_)) {
-            self.put_table(&PaletteTable(fixed(&s.table, "tabela")?))?;
+        self.put_perkey(&restore.perkey)?;
+        self.put_led(&restore.led)?;
+        if let Some(table) = &restore.table {
+            if matches!(&self.t, Transport::Cable(_)) {
+                self.put_table(table)?;
+                let actual = self.table_read().ok_or_else(|| {
+                    anyhow::anyhow!("não foi possível ler a paleta após restaurá-la")
+                })?;
+                verify_readback(&table.0, &actual.0, "paleta restaurada")?;
+            }
         }
+        verify_readback(
+            &restore.layers[0],
+            &self.layer(0)?,
+            "camada base restaurada",
+        )?;
+        verify_readback(&restore.layers[1], &self.layer(1)?, "camada Fn restaurada")?;
+        let actual_perkey = self.perkey()?;
+        verify_readback(
+            &restore.perkey.0,
+            &actual_perkey.0,
+            "cores por tecla restauradas",
+        )?;
+        let actual_led = self.led()?;
+        verify_readback(&restore.led.0, &actual_led.0, "bloco LED restaurado")?;
         Ok(())
     }
 
@@ -535,10 +665,7 @@ fn dongle_write(h: &HidDevice, cmd: u8, sub: u8, data: &[u8], delay: u64) -> Res
                 }
                 Ack::Timeout => {
                     retries += 1;
-                    ensure!(
-                        retries <= 5,
-                        "receptor sem resposta ao comando {cmd:#04x}"
-                    );
+                    ensure!(retries <= 5, "receptor sem resposta ao comando {cmd:#04x}");
                 }
             }
         }
@@ -593,4 +720,62 @@ fn dongle_read(h: &HidDevice, cmd: u8, sub: u8, len: usize) -> Result<Vec<u8>> {
         }
     }
     bail!("receptor sem resposta à leitura (cmd {cmd:#04x})")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid_snapshot() -> Snapshot {
+        let mut led = vec![0u8; 128];
+        led[126..128].copy_from_slice(&[0x5A, 0xA5]);
+        let mut layer = vec![0u8; 512];
+        layer[..4].copy_from_slice(&[0, 0, 0, 0x29]);
+        Snapshot {
+            led,
+            table: vec![],
+            perkey: vec![0; 384],
+            layers: [layer.clone(), layer],
+            macros: vec![],
+        }
+    }
+
+    #[test]
+    fn oem_process_detection_errors_block_writes() {
+        let err = ensure_oem_not_running(Err(anyhow::anyhow!("tasklist unavailable"))).unwrap_err();
+        assert!(err.to_string().contains("tasklist unavailable"));
+        assert!(ensure_oem_not_running(Ok(true)).is_err());
+        assert!(ensure_oem_not_running(Ok(false)).is_ok());
+    }
+
+    #[test]
+    fn readback_requires_exact_bytes() {
+        assert!(verify_readback(&[1, 2, 3], &[1, 2, 3], "test").is_ok());
+        assert!(verify_readback(&[1, 2, 3], &[1, 2, 4], "test").is_err());
+    }
+
+    #[test]
+    fn knob_setting_requires_receiver_transport() {
+        assert!(ensure_knob_supported(Kind::Dongle).is_ok());
+        assert!(ensure_knob_supported(Kind::Cable).is_err());
+    }
+
+    #[test]
+    fn palette_writes_require_usb_transport() {
+        assert!(ensure_palette_supported(Kind::Cable).is_ok());
+        assert!(ensure_palette_supported(Kind::Dongle).is_err());
+    }
+
+    #[test]
+    fn restore_data_is_validated_before_device_io() {
+        assert!(prepare_restore(&valid_snapshot()).is_ok());
+
+        let mut empty_layer = valid_snapshot();
+        empty_layer.layers[0] = vec![0; 512];
+        assert!(prepare_restore(&empty_layer).is_err());
+
+        let mut invalid_palette = valid_snapshot();
+        invalid_palette.table = vec![0; 512];
+        assert!(prepare_restore(&invalid_palette).is_err());
+    }
 }

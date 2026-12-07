@@ -122,11 +122,11 @@ button.ghost:hover:not(:disabled) { background: var(--raised); }
 
 /* Tab frame: stage in the middle, optional inspector on the right. The tab root fills <main>.
    <div class="workspace"><div class="stage">[<div class="strip">] <div class="stage-body"></div></div>[<aside class="inspector">]</div> */
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; height: 100%; min-height: 0; }
 .workspace:has(> .inspector) { grid-template-columns: minmax(0, 1fr) 320px; }
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .strip { display: flex; gap: 12px; align-items: center; flex: none; min-height: 48px; padding: 8px 20px; border-bottom: 1px solid var(--line); }
-.stage-body { display: grid; gap: 16px; align-content: start; flex: 1; min-height: 0; padding: 24px; overflow: auto; }
+.stage-body { display: grid; gap: 16px; align-content: start; flex: 1; min-width: 0; min-height: 0; padding: 24px; overflow: auto; }
 .stage-body.hero { align-content: safe center; }
 .stage-body > .narrow { width: 100%; justify-self: center; }
 .inspector { display: grid; gap: 16px; align-content: start; min-height: 0; padding: 20px; background: var(--panel); border-left: 1px solid var(--line); overflow: auto; }

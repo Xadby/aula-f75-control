@@ -37,7 +37,10 @@ fn data_root() -> Result<PathBuf> {
 /// Linux follows XDG: `$XDG_CONFIG_HOME` must be absolute (per the spec), else `~/.config`.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn data_root() -> Result<PathBuf> {
-    match std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()) {
+    match std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
         Some(p) => Ok(p),
         None => Ok(home()?.join(".config")),
     }
@@ -45,7 +48,9 @@ fn data_root() -> Result<PathBuf> {
 
 #[cfg(unix)]
 fn home() -> Result<PathBuf> {
-    Ok(PathBuf::from(std::env::var("HOME").context("variável HOME ausente")?))
+    Ok(PathBuf::from(
+        std::env::var("HOME").context("variável HOME ausente")?,
+    ))
 }
 
 fn sub_dir(name: &str) -> Result<PathBuf> {
@@ -142,6 +147,13 @@ pub fn write_backup(snap: &Snapshot) -> Result<PathBuf> {
     let p = backup_dir()?.join(format!("{}.json", timestamp()));
     fs::write(&p, serde_json::to_string_pretty(snap)?)?;
     Ok(p)
+}
+
+/// Captures current readable device state and the local macro library before a bulk operation.
+pub fn backup_device(dev: &Device) -> Result<PathBuf> {
+    let mut snap = dev.snapshot()?;
+    snap.macros = load_macros()?;
+    write_backup(&snap)
 }
 
 pub fn load_snapshot(path: &Path) -> Result<Snapshot> {

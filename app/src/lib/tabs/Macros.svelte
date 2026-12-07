@@ -4,6 +4,7 @@
   import { fromEventCode, labelOf } from '../hid';
   import Kbd from '../Kbd.svelte';
   import AsyncButton from '../AsyncButton.svelte';
+  import { tr } from '../i18n.svelte';
 
   let { notify }: { notify: (m: string) => void } = $props();
 
@@ -50,7 +51,7 @@
   });
 
   function newMacro() {
-    macros = [...macros, { name: `Macro ${macros.length + 1}`, events: [] }];
+    macros = [...macros, { name: `${tr('Macro', 'Макрос')} ${macros.length + 1}`, events: [] }];
     cur = macros.length - 1;
   }
 
@@ -131,35 +132,35 @@
 
   async function save() {
     await api.saveMacros(macros);
-    notify('Macros salvas no teclado');
+    notify(tr('Macros salvas no teclado', 'Макросы сохранены на клавиатуре'));
   }
 </script>
 
 <div class="workspace" aria-busy={loading}>
   <div class="stage">
     <div class="strip">
-      <button onclick={newMacro} disabled={loading}>Nova macro</button>
+      <button onclick={newMacro} disabled={loading}>{tr('Nova macro', 'Новый макрос')}</button>
       <div class="storage">
         <div class="meter" class:over={bytes > BYTES_MAX} style:--v={bytes / BYTES_MAX}></div>
         <span class="num" class:over={bytes > BYTES_MAX}>{bytes} / {BYTES_MAX} bytes</span>
       </div>
-      <AsyncButton class="primary" run={save} notify={notify} label="Salvar no teclado" busyLabel="Salvando…" disabled={loading} />
+      <AsyncButton class="primary" run={save} notify={notify} label={tr('Salvar no teclado', 'Сохранить на клавиатуре')} busyLabel={tr('Salvando…', 'Сохранение…')} disabled={loading} />
     </div>
 
     <div class="stage-body">
       {#if loading}
-        <p class="hint">Lendo do teclado…</p>
+        <p class="hint">{tr('Lendo do teclado…', 'Чтение клавиатуры…')}</p>
       {:else if macros.length}
         <div class="narrow list">
           {#each macros as m, i (i)}
             <button aria-pressed={i === cur} onclick={() => (cur = i)}>
               <span class="name">{m.name}</span>
-              <span class="hint num">{m.events.length} {m.events.length === 1 ? 'evento' : 'eventos'}</span>
+              <span class="hint num">{m.events.length} {tr(m.events.length === 1 ? 'evento' : 'eventos', m.events.length === 1 ? 'событие' : 'событий')}</span>
             </button>
           {/each}
         </div>
       {:else}
-        <div class="narrow empty">Nenhuma macro gravada. Crie uma com “Nova macro”.</div>
+        <div class="narrow empty">{tr('Nenhuma macro gravada. Crie uma com “Nova macro”.', 'Макросов пока нет. Создайте его кнопкой «Новый макрос».')}</div>
       {/if}
     </div>
   </div>
@@ -170,30 +171,30 @@
         <div class="head">
           <h2>{active.name}</h2>
           {#if confirmDel}
-            <span class="hint">Excluir “{active.name}”?</span>
-            <button class="danger" onclick={remove}>Sim, excluir</button>
-            <button onclick={() => (confirmDel = false)}>Cancelar</button>
+            <span class="hint">{tr(`Excluir “${active.name}”?`, `Удалить «${active.name}»?`)}</span>
+            <button class="danger" onclick={remove}>{tr('Sim, excluir', 'Да, удалить')}</button>
+            <button onclick={() => (confirmDel = false)}>{tr('Cancelar', 'Отмена')}</button>
           {:else}
-            <button class="ghost" onclick={() => (confirmDel = true)}>Excluir macro</button>
+            <button class="ghost" onclick={() => (confirmDel = true)}>{tr('Excluir macro', 'Удалить макрос')}</button>
           {/if}
         </div>
 
         <label class="field">
-          <span>Nome</span>
+          <span>{tr('Nome', 'Название')}</span>
           <input value={active.name} maxlength={NAME_MAX} oninput={(e) => rename(e.currentTarget.value)} />
           <output class="num">{active.name.length}/{NAME_MAX}</output>
         </label>
 
         <div class="record">
           <div class="row">
-            <button class:primary={!recording} onclick={startRec} disabled={recording}>Gravar</button>
-            <button onclick={endTake} disabled={!recording}>Parar</button>
+            <button class:primary={!recording} onclick={startRec} disabled={recording}>{tr('Gravar', 'Запись')}</button>
+            <button onclick={endTake} disabled={!recording}>{tr('Parar', 'Остановить')}</button>
             <span class="rec-state" role="status" aria-live="polite">
-              {#if recording}<span class="dot rec"></span> Gravando — Esc cancela{/if}
+              {#if recording}<span class="dot rec"></span> {tr('Gravando — Esc cancela', 'Идёт запись — Esc отменяет')}{/if}
             </span>
           </div>
           <input
-            placeholder="Foque aqui e pressione teclas"
+            placeholder={tr('Foque aqui e pressione teclas', 'Установите фокус сюда и нажимайте клавиши')}
             onkeydown={(e) => onkey(e, true)}
             onkeyup={(e) => onkey(e, false)}
             onblur={endTake}
@@ -203,25 +204,25 @@
         {#if active.events.length}
           <div class="events">
             <table>
-              <thead><tr><th>Tecla</th><th>Ação</th><th>Atraso</th><th></th></tr></thead>
+              <thead><tr><th>{tr('Tecla', 'Клавиша')}</th><th>{tr('Ação', 'Действие')}</th><th>{tr('Atraso', 'Задержка')}</th><th></th></tr></thead>
               <tbody>
                 {#each active.events as ev, i (i)}
                   <tr>
                     <td><Kbd keys={[labelOf(ev.usage)]} /></td>
                     <td>
                       <button
-                        aria-label={ev.down ? 'Pressionar' : 'Soltar'}
-                        title={ev.down ? 'Pressionar' : 'Soltar'}
+                        aria-label={ev.down ? tr('Pressionar', 'Нажать') : tr('Soltar', 'Отпустить')}
+                        title={ev.down ? tr('Pressionar', 'Нажать') : tr('Soltar', 'Отпустить')}
                         onclick={() => editEv(i, { down: !ev.down })}
                       >{ev.down ? '↓' : '↑'}</button>
                     </td>
                     <td>
-                      <input class="num delay" type="number" min="0" aria-label="Atraso (ms)" value={ev.delay_ms} onchange={(e) => editEv(i, { delay_ms: +e.currentTarget.value })} />
+                      <input class="num delay" type="number" min="0" aria-label={tr('Atraso (ms)', 'Задержка (мс)')} value={ev.delay_ms} onchange={(e) => editEv(i, { delay_ms: +e.currentTarget.value })} />
                     </td>
                     <td class="acts">
-                      <button class="ghost" aria-label="Mover para cima" onclick={() => move(i, -1)}>▲</button>
-                      <button class="ghost" aria-label="Mover para baixo" onclick={() => move(i, 1)}>▼</button>
-                      <button class="ghost" aria-label="Remover evento" onclick={() => delEv(i)}>✕</button>
+                      <button class="ghost" aria-label={tr('Mover para cima', 'Переместить вверх')} onclick={() => move(i, -1)}>▲</button>
+                      <button class="ghost" aria-label={tr('Mover para baixo', 'Переместить вниз')} onclick={() => move(i, 1)}>▼</button>
+                      <button class="ghost" aria-label={tr('Remover evento', 'Удалить событие')} onclick={() => delEv(i)}>✕</button>
                     </td>
                   </tr>
                 {/each}
@@ -229,10 +230,10 @@
             </table>
           </div>
         {:else}
-          <div class="empty">Clique em Gravar, foque o campo e pressione as teclas.</div>
+          <div class="empty">{tr('Clique em Gravar, foque o campo e pressione as teclas.', 'Нажмите «Запись», установите фокус на поле и нажимайте клавиши.')}</div>
         {/if}
       {:else}
-        <div class="empty">Selecione uma macro para editar.</div>
+        <div class="empty">{tr('Selecione uma macro para editar.', 'Выберите макрос для редактирования.')}</div>
       {/if}
     </aside>
   {/if}

@@ -30,8 +30,8 @@ Lighting, per-key colors, key remapping, macros and profiles, without the manufa
 | **Audio reactive** | The keys become an equalizer for the sound playing on your computer |
 | **Keys** | Remap the Base and Fn layers: keys, media, macros or disable |
 | **Macros** | Record sequences with a delay per event, stored directly in the keyboard's memory |
-| **Power** | Sleep time, debounce and wheel function (volume or lighting) |
-| **Profiles** | Save, apply, import and export settings; automatic backup on first connection |
+| **Power** | Sleep time (wireless only), debounce and wheel function (volume or lighting; receiver only) |
+| **Profiles** | Save, apply, import and export settings; automatic first-connection backup and fresh backups before reset or bulk restore |
 | **Command palette** | <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on macOS) to jump to any tab or action |
 
 Light and dark theme and automatic updates.
@@ -47,11 +47,9 @@ Light and dark theme and automatic updates.
   </tr>
 </table>
 
-### Languages (in development)
+### Languages
 
-The app interface is being translated into Portuguese (Brazil), English, Spanish, French, German, Japanese and Simplified Chinese for the next release, which is still in development. On first launch the app will follow the system language and fall back to English when it is not in the list. To switch, there will be a selector in the status bar at the bottom of the window (next to the firmware version) and also the command palette; your choice will be saved.
-
-The CLI and the Rust error messages are written in Portuguese; the app will show known errors in the selected language.
+The interface supports Brazilian Portuguese and Russian. Choose a language from the selector in the header; the choice is saved on this computer. Some device/backend error messages may remain in their original language.
 
 ### Compatibility
 
@@ -69,6 +67,8 @@ The CLI and the Rust error messages are written in Portuguese; the app will show
 ## Installation
 
 Download the package for your system from the [releases page](https://github.com/pendiego/openf75/releases/latest).
+
+Русское руководство по Windows: [`docs/ru/windows.md`](docs/ru/windows.md).
 
 > [!IMPORTANT]
 > On Windows, **close the AULA software (`OemDrv.exe`)** before writing to the keyboard: both programs compete for the same keyboard interface. OpenF75 warns you when it is open.
@@ -176,7 +176,7 @@ Repository secrets (Settings → Secrets and variables → Actions):
 **Keyboard and connection**
 
 - **AULA F75 only.** The F75 KR (different layout) and Bluetooth are not supported.
-- **USB cable:** the protocol was implemented from reverse engineering and only has unit tests; it has never been exercised with the keyboard.
+- **USB cable:** this project's implementation has not been exercised with a keyboard. A matching device fingerprint is required before writes; readable settings are checked after writing, but that does not replace hardware testing.
 - **2.4 GHz receiver:**
   - The color palette (`0x49`) does not respond: the displayed color is the default, backups do not include the palette, restore skips it, and custom colors are rejected (use slots 0-6 or the cable).
   - Audio reactive and real-time modes run at about 3 fps.
@@ -184,9 +184,11 @@ Repository secrets (Settings → Secrets and variables → Actions):
   - The first reply can take about 400 ms.
   - Writes fail while the keyboard is asleep or powered off; press a key to wake it.
 - **Sleep timer:** it only applies in wireless mode.
-- **Wheel:** the byte that picks volume or lighting was found through the receiver; it has not been confirmed over the cable.
+- **Wheel:** the volume/lighting selector was confirmed through the receiver only. The app disables this setting over USB rather than guessing that the cable uses the same behavior.
 - **Firmware:** OpenF75 does not update firmware. The AULA driver does not write it either: it calls an external updater that is not in the current F75 package.
-- **Macros:** 4096 bytes in total, names included; names up to 30 characters; delays up to 1,048,575 ms (about 17 min) per event.
+- **Macros:** 4096 bytes in total, names included; names up to 30 characters; delays up to 1,048,575 ms (about 17 min) per event. The device does not expose a supported macro read-back command, so backups contain the app's local macro library rather than macros created by other software.
+- **Verification:** readable lighting, palette, key-layer and per-key data are checked after writes. Macro writes and factory reset cannot be verified by read-back; the reset message says only that the command was sent.
+- **Backups:** the app saves the first readable device snapshot automatically, and creates a fresh backup before factory reset, profile apply, or backup restore. Ordinary single-setting edits do not create a new backup on every change.
 
 **Systems**
 

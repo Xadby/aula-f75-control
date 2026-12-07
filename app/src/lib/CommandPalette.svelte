@@ -6,6 +6,7 @@
   // Combobox + listbox pattern (WAI-ARIA APG). The native <dialog> gives focus trapping, inert background and Escape.
   import Kbd from '$lib/Kbd.svelte';
   import { modLabel } from '$lib/platform';
+  import { tr } from '$lib/i18n.svelte';
 
   let { commands, open = $bindable(false) }: { commands: Command[]; open?: boolean } = $props();
 
@@ -70,7 +71,7 @@
 <dialog
   bind:this={dlg}
   class="cp"
-  aria-label="Paleta de comandos"
+  aria-label={tr('Paleta de comandos', 'Палитра команд')}
   onclose={onClose}
   closedby="any"
   onpointerdown={(e) => !('closedBy' in HTMLDialogElement.prototype) && e.target === dlg && dlg.close()}>
@@ -81,14 +82,14 @@
     aria-controls="cmdpal-list"
     aria-autocomplete="list"
     aria-activedescendant={cur >= 0 ? `cmdpal-${cur}` : undefined}
-    aria-label="Buscar comandos"
-    placeholder="Buscar comandos…"
+    aria-label={tr('Buscar comandos', 'Поиск команд')}
+    placeholder={tr('Buscar comandos…', 'Поиск команд…')}
     autocomplete="off"
     spellcheck="false"
     bind:value={query}
     oninput={() => (active = 0)}
     onkeydown={onKey} />
-  <ul id="cmdpal-list" class="opts" role="listbox" aria-label="Comandos">
+  <ul id="cmdpal-list" class="opts" role="listbox" aria-label={tr('Comandos', 'Команды')}>
     {#each matches as c, i (c.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -- keyboard runs the option through the combobox input -->
       <li
@@ -99,15 +100,15 @@
         onpointermove={() => (active = i)}
         onclick={() => run(c)}>{c.label}</li>
     {:else}
-      <li class="empty" role="presentation">Nenhum comando encontrado</li>
+      <li class="empty" role="presentation">{tr('Nenhum comando encontrado', 'Команды не найдены')}</li>
     {/each}
   </ul>
-  <span class="sr" role="status">{matches.length ? `${matches.length} comandos` : 'Nenhum comando encontrado'}</span>
+  <span class="sr" role="status">{matches.length ? tr(`${matches.length} comandos`, `Команд: ${matches.length}`) : tr('Nenhum comando encontrado', 'Команды не найдены')}</span>
   <div class="hint">
-    <span><Kbd keys={[modLabel, 'K']} /> alterna</span>
-    <span><Kbd keys={['↑', '↓']} /> navega</span>
-    <span><Kbd keys={['Enter']} /> executa</span>
-    <span><Kbd keys={['Esc']} /> fecha</span>
+    <span><Kbd keys={[modLabel, 'K']} /> {tr('alterna', 'переключить')}</span>
+    <span><Kbd keys={['↑', '↓']} /> {tr('navega', 'перемещение')}</span>
+    <span><Kbd keys={['Enter']} /> {tr('executa', 'выполнить')}</span>
+    <span><Kbd keys={['Esc']} /> {tr('fecha', 'закрыть')}</span>
   </div>
 </dialog>
 

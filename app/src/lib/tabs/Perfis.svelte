@@ -3,13 +3,14 @@
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { api, errMsg } from '../api';
   import AsyncButton from '../AsyncButton.svelte';
+  import { tr } from '../i18n.svelte';
 
   let { notify }: { notify: (m: string) => void } = $props();
 
   let profiles = $state<string[]>([]);
   let newName = $state('');
 
-  const JSON_FILTER = [{ name: 'Perfil OpenF75', extensions: ['json'] }];
+  const jsonFilter = () => [{ name: tr('Perfil OpenF75', 'Профиль OpenF75'), extensions: ['json'] }];
 
   async function refresh() {
     profiles = await api.listProfiles();
@@ -33,28 +34,32 @@
   }
 
   async function saveCurrent() {
-    await write(() => api.saveProfile(newName.trim()), 'Perfil salvo');
+    await write(() => api.saveProfile(newName.trim()), tr('Perfil salvo', 'Профиль сохранён'));
     newName = '';
   }
-  const apply = (name: string) => write(() => api.applyProfile(name), 'Perfil aplicado');
-  const remove = (name: string) => write(() => api.deleteProfile(name), 'Perfil excluído');
-  const backup = () => write(async () => notify(`Backup em ${await api.backupNow()}`), '');
+  const apply = (name: string) => write(() => api.applyProfile(name), tr('Perfil aplicado', 'Профиль применён'));
+  const remove = (name: string) => write(() => api.deleteProfile(name), tr('Perfil excluído', 'Профиль удалён'));
+  const backup = () =>
+    write(async () => {
+      const path = await api.backupNow();
+      notify(tr(`Backup em ${path}`, `Резервная копия: ${path}`));
+    }, '');
   const restore = async () => {
-    const path = await open({ filters: JSON_FILTER, multiple: false });
+    const path = await open({ filters: jsonFilter(), multiple: false });
     if (typeof path !== 'string') return;
-    await run(() => api.restoreBackup(path), 'Backup restaurado');
+    await run(() => api.restoreBackup(path), tr('Backup restaurado', 'Резервная копия восстановлена'));
   };
 
   async function exportOne(name: string) {
-    const path = await save({ defaultPath: `${name}.json`, filters: JSON_FILTER });
+    const path = await save({ defaultPath: `${name}.json`, filters: jsonFilter() });
     if (!path) return;
-    await run(() => api.exportProfile(name, path), 'Perfil exportado');
+    await run(() => api.exportProfile(name, path), tr('Perfil exportado', 'Профиль экспортирован'));
   }
 
   async function importOne() {
-    const path = await open({ filters: JSON_FILTER, multiple: false });
+    const path = await open({ filters: jsonFilter(), multiple: false });
     if (typeof path !== 'string') return;
-    await run(() => api.importProfile(path), 'Perfil importado');
+    await run(() => api.importProfile(path), tr('Perfil importado', 'Профиль импортирован'));
   }
 </script>
 
@@ -63,51 +68,51 @@
     <div class="stage-body">
       <div class="stack narrow">
         <div>
-          <p class="label">Perfis salvos</p>
+          <p class="label">{tr('Perfis salvos', 'Сохранённые профили')}</p>
           {#if profiles.length}
             {#each profiles as p (p)}
               <div class="profile">
                 <span class="profile-name">{p}</span>
                 <div class="row">
-                  <AsyncButton run={() => apply(p)} notify={notify} label="Aplicar" busyLabel="Aplicando…" />
-                  <button class="ghost" onclick={() => exportOne(p)}>Exportar</button>
-                  <AsyncButton class="ghost" run={() => remove(p)} notify={notify} label="Excluir" busyLabel="Excluindo…" />
+                  <AsyncButton run={() => apply(p)} notify={notify} label={tr('Aplicar', 'Применить')} busyLabel={tr('Aplicando…', 'Применение…')} />
+                  <button class="ghost" onclick={() => exportOne(p)}>{tr('Exportar', 'Экспорт')}</button>
+                  <AsyncButton class="ghost" run={() => remove(p)} notify={notify} label={tr('Excluir', 'Удалить')} busyLabel={tr('Excluindo…', 'Удаление…')} />
                 </div>
               </div>
             {/each}
           {:else}
-            <p class="empty">Nenhum perfil salvo ainda. Salve a configuração atual ou importe um arquivo.</p>
+            <p class="empty">{tr('Nenhum perfil salvo ainda. Salve a configuração atual ou importe um arquivo.', 'Профилей пока нет. Сохраните текущие настройки или импортируйте файл.')}</p>
           {/if}
         </div>
 
         <div>
-          <p class="label">Novo perfil</p>
+          <p class="label">{tr('Novo perfil', 'Новый профиль')}</p>
           <div class="setting">
-            <h3>Salvar configuração atual</h3>
+            <h3>{tr('Salvar configuração atual', 'Сохранить текущие настройки')}</h3>
             <div class="row">
-              <input aria-label="Nome do novo perfil" placeholder="Nome do novo perfil" bind:value={newName} />
-              <AsyncButton class="primary" run={saveCurrent} notify={notify} label="Salvar" busyLabel="Salvando…" disabled={!newName.trim()} />
+              <input aria-label={tr('Nome do novo perfil', 'Название нового профиля')} placeholder={tr('Nome do novo perfil', 'Название нового профиля')} bind:value={newName} />
+              <AsyncButton class="primary" run={saveCurrent} notify={notify} label={tr('Salvar', 'Сохранить')} busyLabel={tr('Salvando…', 'Сохранение…')} disabled={!newName.trim()} />
             </div>
-            <p class="hint">Grava o estado atual do teclado como um perfil com este nome.</p>
+            <p class="hint">{tr('Grava o estado atual do teclado como um perfil com este nome.', 'Сохраняет текущие настройки клавиатуры в профиль с этим названием.')}</p>
           </div>
           <div class="setting">
-            <h3>Importar perfil</h3>
-            <button onclick={importOne}>Importar perfil…</button>
-            <p class="hint">Carrega um arquivo de perfil exportado anteriormente.</p>
+            <h3>{tr('Importar perfil', 'Импортировать профиль')}</h3>
+            <button onclick={importOne}>{tr('Importar perfil…', 'Импортировать профиль…')}</button>
+            <p class="hint">{tr('Carrega um arquivo de perfil exportado anteriormente.', 'Загружает ранее экспортированный файл профиля.')}</p>
           </div>
         </div>
 
         <div>
-          <p class="label">Backup</p>
+          <p class="label">{tr('Backup', 'Резервная копия')}</p>
           <div class="setting">
-            <h3>Fazer backup agora</h3>
-            <AsyncButton run={backup} notify={notify} label="Fazer backup agora" busyLabel="Fazendo backup…" />
-            <p class="hint">Um backup automático é criado na primeira conexão. Este botão cria um backup manual.</p>
+            <h3>{tr('Fazer backup agora', 'Создать резервную копию')}</h3>
+            <AsyncButton run={backup} notify={notify} label={tr('Fazer backup agora', 'Создать резервную копию')} busyLabel={tr('Fazendo backup…', 'Создание копии…')} />
+            <p class="hint">{tr('Um backup automático é criado na primeira conexão. Este botão cria um backup manual.', 'Автоматическая копия создаётся при первом подключении. Эта кнопка создаёт копию вручную.')}</p>
           </div>
           <div class="setting">
-            <h3>Restaurar backup</h3>
-            <button onclick={restore}>Restaurar backup…</button>
-            <p class="hint">Restaura as configurações a partir de um arquivo de backup.</p>
+            <h3>{tr('Restaurar backup', 'Восстановить резервную копию')}</h3>
+            <button onclick={restore}>{tr('Restaurar backup…', 'Восстановить резервную копию…')}</button>
+            <p class="hint">{tr('Restaura as configurações a partir de um arquivo de backup. Antes disso, o estado atual é salvo em uma nova cópia.', 'Восстанавливает настройки из резервной копии. Перед этим текущее состояние сохраняется в новую копию.')}</p>
           </div>
         </div>
       </div>

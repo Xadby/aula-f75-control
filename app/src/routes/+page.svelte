@@ -16,18 +16,29 @@
   import Perfis from '$lib/tabs/Perfis.svelte';
   import CommandPalette, { type Command } from '$lib/CommandPalette.svelte';
   import { theme, setTheme } from '$lib/theme.svelte';
+  import { language, loadLanguage, setLanguage, tr } from '$lib/i18n.svelte';
   import Kbd from '$lib/Kbd.svelte';
 
   const TABS = [
-    { id: 'luz', label: 'Iluminação' },
-    { id: 'tecla_rgb', label: 'Por tecla' },
-    { id: 'audio', label: 'Áudio' },
-    { id: 'teclas', label: 'Teclas' },
-    { id: 'macros', label: 'Macros' },
-    { id: 'energia', label: 'Energia' },
-    { id: 'perfis', label: 'Perfis' },
+    { id: 'luz' },
+    { id: 'tecla_rgb' },
+    { id: 'audio' },
+    { id: 'teclas' },
+    { id: 'macros' },
+    { id: 'energia' },
+    { id: 'perfis' },
   ] as const;
   type TabId = (typeof TABS)[number]['id'];
+  const tabLabel = (id: TabId) =>
+    ({
+      luz: tr('Iluminação', 'Подсветка'),
+      tecla_rgb: tr('Por tecla', 'По клавишам'),
+      audio: tr('Áudio', 'Аудио'),
+      teclas: tr('Teclas', 'Клавиши'),
+      macros: tr('Macros', 'Макросы'),
+      energia: tr('Energia', 'Питание'),
+      perfis: tr('Perfis', 'Профили'),
+    })[id];
 
   let tab = $state<TabId>('luz');
   let status = $state<Status | null>(null);
@@ -51,24 +62,31 @@
   };
   const slideX = $derived(tabIdx(tab) > prevIdx ? 12 : -12);
 
-  const THEME_MODES = [
-    { id: 'system', label: 'Sistema' },
-    { id: 'light', label: 'Claro' },
-    { id: 'dark', label: 'Escuro' },
-  ] as const;
+  const THEME_MODES = [{ id: 'system' }, { id: 'light' }, { id: 'dark' }] as const;
+  const themeLabel = (id: (typeof THEME_MODES)[number]['id']) =>
+    ({ system: tr('Sistema', 'Системная'), light: tr('Claro', 'Светлая'), dark: tr('Escuro', 'Тёмная') })[id];
   const themeMode = $derived(THEME_MODES.find((m) => m.id === theme.mode) ?? THEME_MODES[0]);
+  const themeModeLabel = $derived(themeLabel(themeMode.id));
   const cycleTheme = () => setTheme(THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length].id);
+
+  function changeLanguage(value: string) {
+    if (value === 'ru' || value === 'pt-BR') setLanguage(value);
+  }
 
   // Ctrl+K is handled inside CommandPalette; the header button opens the same palette.
   let paletteOpen = $state(false);
   const commands: Command[] = $derived([
     ...TABS.map((t) => ({
       id: `tab:${t.id}`,
-      label: t.label,
+      label: tabLabel(t.id),
       disabled: audioBusy && t.id !== 'audio',
       run: () => selectTab(t.id),
     })),
-    ...THEME_MODES.map((m) => ({ id: `theme:${m.id}`, label: `Tema: ${m.label}`, run: () => setTheme(m.id) })),
+    ...THEME_MODES.map((m) => ({
+      id: `theme:${m.id}`,
+      label: `${tr('Tema', 'Тема')}: ${themeLabel(m.id)}`,
+      run: () => setTheme(m.id),
+    })),
   ]);
 
   let nav: HTMLElement;
@@ -80,18 +98,22 @@
 
   const badge = $derived(
     !status || !status.connected
-      ? 'Desconectado'
+      ? tr('Desconectado', 'Не подключено')
       : status.kind === 'cable'
-        ? 'Cabo'
+        ? tr('Cabo', 'Кабель')
         : status.online
-          ? 'Receptor 2.4G'
-          : 'Receptor 2.4G (dormindo)',
+          ? tr('Receptor 2.4G', 'Приёмник 2,4 ГГц')
+          : tr('Receptor 2.4G (dormindo)', 'Приёмник 2,4 ГГц (спит)'),
   );
   const linkState = $derived<'ok' | 'warn' | 'off'>(
     !status?.connected ? 'off' : status.online === false ? 'warn' : 'ok',
   );
   const pillText = $derived(
-    linkState === 'ok' ? 'Conectado' : linkState === 'warn' ? 'Dormindo' : 'Desconectado',
+    linkState === 'ok'
+      ? tr('Conectado', 'Подключено')
+      : linkState === 'warn'
+        ? tr('Dormindo', 'Спит')
+        : tr('Desconectado', 'Не подключено'),
   );
 
   async function poll() {
@@ -126,7 +148,7 @@
     } catch (e) {
       updateStep = 'idle';
       updatePct = null;
-      notify(`Falha ao atualizar: ${errMsg(e)}`);
+      notify(`${tr('Falha ao atualizar', 'Ошибка обновления')}: ${errMsg(e)}`);
     }
   }
 
@@ -139,6 +161,7 @@
 
   let timer: ReturnType<typeof setInterval> | undefined;
   onMount(() => {
+    loadLanguage();
     poll();
     check()
       .then((u) => (update = u))
@@ -164,24 +187,33 @@
       <h1>OpenF75</h1>
       <span class="device">AULA F75</span>
     </div>
-    <nav class="tabs" aria-label="Seções" bind:this={nav}>
+    <nav class="tabs" aria-label={tr('Seções', 'Разделы')} bind:this={nav}>
       {#if ind}<span class="ind" style:left="{ind.x}px" style:width="{ind.w}px"></span>{/if}
       {#each TABS as t (t.id)}
         <button
           aria-current={tab === t.id ? 'page' : undefined}
           disabled={audioBusy && t.id !== 'audio'}
-          onclick={() => selectTab(t.id)}>{t.label}</button>
+          onclick={() => selectTab(t.id)}>{tabLabel(t.id)}</button>
       {/each}
     </nav>
     <div class="end">
-      <button class="tool search" aria-label="Buscar comandos" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'} title="Buscar comandos ({modLabel}+K)" onclick={() => (paletteOpen = true)}>
+      <select
+        class="language"
+        aria-label={tr('Idioma', 'Язык')}
+        title={tr('Idioma', 'Язык')}
+        value={language.locale}
+        onchange={(e) => changeLanguage(e.currentTarget.value)}>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="ru">Русский</option>
+      </select>
+      <button class="tool search" aria-label={tr('Buscar comandos', 'Поиск команд')} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'} title={`${tr('Buscar comandos', 'Поиск команд')} (${modLabel}+K)`} onclick={() => (paletteOpen = true)}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
         <Kbd keys={[modLabel, 'K']} />
       </button>
       <button
         class="tool icon"
-        aria-label="Tema: {themeMode.label}. Trocar"
-        title="Tema: {themeMode.label}"
+        aria-label={`${tr('Tema', 'Тема')}: ${themeModeLabel}. ${tr('Trocar', 'Сменить')}`}
+        title={`${tr('Tema', 'Тема')}: ${themeModeLabel}`}
         onclick={cycleTheme}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           {#if theme.mode === 'light'}
@@ -207,16 +239,16 @@
     {#if statusErr && statusErr !== status?.writable_error}
       <div class="banner" role="alert" transition:slide={{ duration: dur(200) }}>{statusErr}</div>
     {/if}
-    <span class="sr" role="status">{update ? `Atualização ${update.version} disponível` : ''}</span>
+    <span class="sr" role="status">{update ? tr(`Atualização ${update.version} disponível`, `Доступно обновление ${update.version}`) : ''}</span>
     {#if update}
-      <section class="update row" aria-label="Atualização disponível" transition:slide={{ duration: dur(200) }}>
-        <span class="update-text">Versão {update.version} disponível</span>
+      <section class="update row" aria-label={tr('Atualização disponível', 'Доступно обновление')} transition:slide={{ duration: dur(200) }}>
+        <span class="update-text">{tr(`Versão ${update.version} disponível`, `Доступна версия ${update.version}`)}</span>
         <button class="primary" aria-disabled={updateStep !== 'idle'} onclick={installUpdate}>
-          {updateStep === 'idle' ? 'Atualizar' : updateStep === 'download' ? 'Baixando…' : 'Instalando…'}
+          {updateStep === 'idle' ? tr('Atualizar', 'Обновить') : updateStep === 'download' ? tr('Baixando…', 'Загрузка…') : tr('Instalando…', 'Установка…')}
         </button>
-        <button class="ghost" aria-disabled={updateStep !== 'idle'} onclick={dismissUpdate}>Depois</button>
+        <button class="ghost" aria-disabled={updateStep !== 'idle'} onclick={dismissUpdate}>{tr('Depois', 'Позже')}</button>
         {#if updatePct != null}
-          <progress class="meter" max="1" value={updatePct} aria-label="Progresso do download"></progress>
+          <progress class="meter" max="1" value={updatePct} aria-label={tr('Progresso do download', 'Ход загрузки')}></progress>
         {/if}
       </section>
     {/if}
@@ -225,7 +257,7 @@
       {#if tab === 'tecla_rgb'}<PorTecla {notify} />{/if}
       {#if tab === 'teclas'}<Teclas {notify} />{/if}
       {#if tab === 'macros'}<Macros {notify} />{/if}
-      {#if tab === 'energia'}<Energia {notify} />{/if}
+      {#if tab === 'energia'}<Energia {notify} kind={status?.kind ?? null} />{/if}
       {#if tab === 'audio'}<Audio {notify} bind:busy={audioBusy} />{/if}
       {#if tab === 'perfis'}<Perfis {notify} />{/if}
     </div>{/key}
@@ -233,7 +265,7 @@
 
   <footer>
     <div class="left">
-      {#if status?.oem_running}<span class="oem">OemDrv.exe aberto: feche antes de gravar</span>{/if}
+      {#if status?.oem_running}<span class="oem">{tr('OemDrv.exe aberto: feche antes de gravar', 'OemDrv.exe запущен: закройте его перед записью')}</span>{/if}
     </div>
     <div class="right">
       {#if status?.fw != null}<span class="num">fw {status.fw.toString(16)}</span>{/if}
@@ -274,11 +306,13 @@
   .tabs {
     display: flex;
     position: relative;
+    min-width: 0;
     gap: 2px;
     padding: 2px;
     background: var(--raised);
     border: 1px solid var(--line);
     border-radius: var(--r-m);
+    overflow-x: auto;
   }
   .ind {
     position: absolute;
@@ -320,6 +354,7 @@
   }
   .tool:hover { background: var(--raised); color: var(--text); }
   .tool.icon { width: 32px; padding: 0; justify-content: center; }
+  .language { width: 118px; height: 32px; padding: 0 8px; border-radius: var(--r-m); font-size: 12px; }
   .tool :global(kbd) { height: 20px; min-width: 20px; padding: 0 5px; font-size: 11px; color: var(--muted); }
   .pill {
     display: inline-flex;
@@ -341,7 +376,7 @@
     min-width: 0;
     overflow: hidden;
   }
-  .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tab { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .banner { margin: 8px 16px 0; flex-shrink: 0; padding: 8px 12px; border-radius: var(--r-m); color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--panel)); }
   footer {
     display: flex;
@@ -356,6 +391,16 @@
   }
   footer .left, footer .right { display: flex; align-items: center; gap: 8px; min-width: 0; }
   @media (max-width: 1000px) {
+    .shell { grid-template-rows: 80px minmax(0, 1fr) 32px; }
+    header {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 32px 32px;
+      gap: 4px 12px;
+      padding: 4px 16px;
+    }
+    .brand { grid-column: 1; grid-row: 1; }
+    .tabs { grid-column: 1 / -1; grid-row: 2; }
+    .end { grid-column: 2; grid-row: 1; }
     .search :global(.kbd), .device { display: none; }
     .pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .search, .pill { width: 32px; padding: 0; justify-content: center; }

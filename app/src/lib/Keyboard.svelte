@@ -153,6 +153,7 @@
   import { onMount, untrack } from 'svelte';
   import type { Key } from './api';
   import { THEMES, type Theme } from './f75themes';
+  import { tr } from './i18n.svelte';
   import type { Fx } from './fx';
   import { HID_KEYS } from './hid';
   import { Spring } from 'svelte/motion';
@@ -182,6 +183,26 @@
   type Shape = { pts: string; mx: number; my: number; top: number; dot: boolean };
 
   const THEME_KEY = 'openf75.theme';
+  const themeLabels: Record<string, [string, string]> = {
+    Black: ['Preto', 'Чёрная'],
+    'Black (Side-Printed)': ['Preto (legendas laterais)', 'Чёрная (боковая печать)'],
+    'Light Blue': ['Azul-claro', 'Светло-голубая'],
+    Green: ['Verde', 'Зелёная'],
+    'Pink (Side-Printed)': ['Rosa (legendas laterais)', 'Розовая (боковая печать)'],
+    Purple: ['Roxa', 'Фиолетовая'],
+    'Blue (Side-Printed)': ['Azul (legendas laterais)', 'Синяя (боковая печать)'],
+    'Gradient Pink (Side-Printed)': ['Rosa em gradiente (legendas laterais)', 'Розовый градиент (боковая печать)'],
+    'Sea Salt Blue': ['Azul Sea Salt', 'Голубая Sea Salt'],
+    'Cream Pink': ['Rosa-creme', 'Кремово-розовая'],
+    'Black (Shine-Through)': ['Preto (legendas iluminadas)', 'Чёрная (просвечивающие легенды)'],
+    'White (Shine-Through)': ['Branca (legendas iluminadas)', 'Белая (просвечивающие легенды)'],
+    'Black Topographic (Side-Printed)': ['Preto topográfico (legendas laterais)', 'Чёрная топографическая (боковая печать)'],
+    'White Topographic (Side-Printed)': ['Branco topográfico (legendas laterais)', 'Белая топографическая (боковая печать)'],
+  };
+  const themeLabel = (name: string) => {
+    const [portuguese, russian] = themeLabels[name] ?? [name, name];
+    return tr(portuguese, russian);
+  };
 
   let host: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -652,22 +673,22 @@
     class:over-key={hover >= 0}
     bind:this={host}
     role="group"
-    aria-label="Teclado"
+    aria-label={tr('Teclado', 'Клавиатура')}
     onpointerdown={hostDown}
     onpointerleave={() => (hover = -1)}
     oncontextmenu={(e) => e.preventDefault()}
     ondblclick={() => hover < 0 && resetView()}
   >
     {#if failed}
-      <p class="hint state">Não foi possível exibir o modelo 3D.</p>
+      <p class="hint state">{tr('Não foi possível exibir o modelo 3D.', 'Не удалось отобразить 3D-модель.')}</p>
     {:else if !ready}
-      <p class="hint state">Carregando modelo 3D…</p>
+      <p class="hint state">{tr('Carregando modelo 3D…', 'Загрузка 3D-модели…')}</p>
     {/if}
     {#if fx && ready}
       <p class="live" aria-live="polite">
         <span class="pulse"></span>
-        {reduceMotion ? 'Simulação (movimento reduzido)' : 'Simulação ao vivo'}
-        {#if fx.reactive && !reduceMotion}<span class="sub">· digite no seu teclado</span>{/if}
+        {reduceMotion ? tr('Simulação (movimento reduzido)', 'Симуляция (уменьшенное движение)') : tr('Simulação ao vivo', 'Симуляция в реальном времени')}
+        {#if fx.reactive && !reduceMotion}<span class="sub">· {tr('digite no seu teclado', 'нажимайте клавиши')}</span>{/if}
       </p>
     {/if}
     <svg viewBox="0 0 {w} {h}">
@@ -706,20 +727,20 @@
     </div>
   </div>
   <div class="tools">
-    <span class="label">Modelo</span>
+    <span class="label">{tr('Modelo', 'Модель')}</span>
     <button class="current" bind:this={trigger} aria-expanded={picker} disabled={!ready} onclick={togglePicker}>
       {#if thumbs[theme.name]}<img src={thumbs[theme.name]} alt="" />{/if}
-      {theme.name}
+      {themeLabel(theme.name)}
     </button>
-    <span class="hint">Arraste fora das teclas para girar</span>
-    <button class="ghost" onclick={resetView}>Vista inicial</button>
+    <span class="hint">{tr('Arraste fora das teclas para girar', 'Перетаскивайте мышью вне клавиш, чтобы вращать')}</span>
+    <button class="ghost" onclick={resetView}>{tr('Vista inicial', 'Исходный вид')}</button>
   </div>
   {#if picker}
-    <div class="themes" role="group" aria-label="Modelo do teclado" transition:slide={{ duration: dur(200) }}>
+    <div class="themes" role="group" aria-label={tr('Modelo do teclado', 'Модель клавиатуры')} transition:slide={{ duration: dur(200) }}>
       {#each THEMES as t (t.name)}
         <button aria-pressed={t.name === themeName} onclick={() => choose(t.name)}>
           {#if thumbs[t.name]}<img src={thumbs[t.name]} alt="" />{/if}
-          <span>{t.name}</span>
+          <span>{themeLabel(t.name)}</span>
         </button>
       {/each}
     </div>

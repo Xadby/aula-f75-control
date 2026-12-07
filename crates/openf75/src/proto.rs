@@ -226,6 +226,13 @@ const PALETTE_DEFAULT: [[u8; 3]; 7] = [
 pub struct PaletteTable(pub [u8; 512]);
 
 impl PaletteTable {
+    pub fn validate(&self) -> Result<()> {
+        if self.0[506..508] != [0x5A, 0xA5] {
+            bail!("paleta sem trailer 5A A5");
+        }
+        Ok(())
+    }
+
     fn offset(row: usize, slot: usize) -> Option<usize> {
         if row >= EFFECTS.len() || slot >= 7 {
             None
@@ -465,10 +472,16 @@ mod tests {
     #[test]
     fn palette_defaults_layout() {
         let t = PaletteTable::defaults();
+        assert!(t.validate().is_ok());
         assert_eq!(t.get(0, 0), Some([0xFF, 0x00, 0x00]));
         assert_eq!(t.get(0, 6), Some([0xFF, 0xFF, 0xFF]));
         assert_eq!(&t.0[..21], &[0u8; 21]);
         assert_eq!(&t.0[506..508], &[0x5A, 0xA5]);
+    }
+
+    #[test]
+    fn palette_rejects_missing_trailer() {
+        assert!(PaletteTable([0u8; 512]).validate().is_err());
     }
 
     #[test]

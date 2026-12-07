@@ -6,6 +6,7 @@
   import EffectThumb from '../EffectThumb.svelte';
   import { isReactive, makeFx, type RGB } from '../fx';
   import { api, hex, unhex, errMsg, type Effect, type Key, type Lighting, type Colour } from '../api';
+  import { tr } from '../i18n.svelte';
 
   let { notify }: { notify: (m: string) => void } = $props();
 
@@ -23,6 +24,31 @@
 
   const cur = $derived(effects[row]);
   const noOptions = $derived(!cur?.brightness && !cur?.speed && !cur?.colour);
+  const effectLabel = (name: string) => {
+    const labels: Record<string, string> = {
+      'Fixed on': 'Постоянный свет',
+      Respire: 'Дыхание',
+      Rainbow: 'Радуга',
+      'Flash away': 'Вспышка',
+      Raindrops: 'Капли дождя',
+      'Rainbow wheel': 'Радужное колесо',
+      'Ripples shining': 'Светящиеся волны',
+      'Stars twinkle': 'Мерцание звёзд',
+      'Shadow disappear': 'Исчезающая тень',
+      'Retro snake': 'Ретро-змейка',
+      'Neon stream': 'Неоновый поток',
+      Reaction: 'Реакция',
+      'Sine wave': 'Синусоидальная волна',
+      'Retinue scanning': 'Скользящий поток',
+      'Rotating windmill': 'Вращающаяся мельница',
+      'Colorful waterfall': 'Цветной водопад',
+      Blossoming: 'Цветение',
+      'Rotating storm': 'Вращающийся шторм',
+      'Self-define': 'Пользовательский режим',
+      Off: 'Выкл.',
+    };
+    return tr(name, labels[name] ?? name);
+  };
 
   const unit = (c: [number, number, number]): RGB => [c[0] / 255, c[1] / 255, c[2] / 255];
 
@@ -72,7 +98,7 @@
       light.slots[r] = [b, s, nibble];
       if (m === 'custom') light.palette[r][nibble] = rgb;
     }
-    notify('Efeito aplicado');
+    notify(tr('Efeito aplicado', 'Эффект применён'));
   }
 </script>
 
@@ -82,12 +108,12 @@
       <!-- The model shows while the keyboard is read; LEDs light up once the reading arrives. -->
       <Keyboard {keys} labelOf={(k) => k.name} {fx} />
       {#if loading}
-        <p class="hint">Lendo do teclado…</p>
+        <p class="hint">{tr('Lendo do teclado…', 'Чтение клавиатуры…')}</p>
         <div class="gallery" aria-hidden="true">
           {#each Array(6) as _}<span class="skeleton tile"></span>{/each}
         </div>
       {:else}
-        <div class="gallery" role="group" aria-label="Efeito">
+        <div class="gallery" role="group" aria-label={tr('Efeito', 'Эффект')}>
           {#each effects as e, i (e.row)}
             <button
               aria-pressed={row === i}
@@ -96,10 +122,10 @@
               onpointerleave={() => hover === i && (hover = -1)}>
               <EffectThumb name={e.name} live={hover === i} />
               <span class="meta">
-                <span class="name">{e.name}</span>
+                <span class="name">{effectLabel(e.name)}</span>
                 <span class="num">{e.row + 1}</span>
               </span>
-              {#if isReactive(e.name)}<span class="tag">Reage à digitação</span>{/if}
+              {#if isReactive(e.name)}<span class="tag">{tr('Reage à digitação', 'Реагирует на нажатия')}</span>{/if}
             </button>
           {/each}
         </div>
@@ -109,29 +135,32 @@
 
   <aside class="inspector">
     <div>
-      <h2>{cur?.name ?? ''}</h2>
-      <p class="hint">Efeito {row + 1}</p>
+      <h2>{cur ? effectLabel(cur.name) : ''}</h2>
+      <p class="hint">{tr(`Efeito ${row + 1}`, `Эффект ${row + 1}`)}</p>
       {#if cur && isReactive(cur.name)}
-        <p class="hint">O teclado fica apagado até você pressionar uma tecla: a luz nasce de cada tecla digitada.</p>
+        <p class="hint">{tr(
+          'O teclado fica apagado até você pressionar uma tecla: a luz nasce de cada tecla digitada.',
+          'Клавиатура не светится, пока вы не нажмёте клавишу: подсветка появляется от каждого нажатия.',
+        )}</p>
       {/if}
     </div>
 
     {#if cur?.brightness}
-      <Slider id="brilho" label="Brilho" bind:value={brightness} min={0} max={9} format={(v) => `${v} de 9`} />
+      <Slider id="brilho" label={tr('Brilho', 'Яркость')} bind:value={brightness} min={0} max={9} format={(v) => tr(`${v} de 9`, `${v} из 9`)} />
     {/if}
     {#if cur?.speed}
-      <Slider id="velocidade" label="Velocidade" bind:value={speed} min={0} max={4} format={(v) => `${v} de 4`} />
+      <Slider id="velocidade" label={tr('Velocidade', 'Скорость')} bind:value={speed} min={0} max={4} format={(v) => tr(`${v} de 4`, `${v} из 4`)} />
     {/if}
 
     {#if cur?.colour}
       <div class="colour">
-        <span class="label">Cor</span>
+        <span class="label">{tr('Cor', 'Цвет')}</span>
         <div class="row">
           {#each light?.palette[row] ?? [] as rgb, i (i)}
             <button
               class="swatch"
               aria-pressed={mode === 'slot' && slot === i}
-              aria-label={`Cor ${i + 1}`}
+              aria-label={tr(`Cor ${i + 1}`, `Цвет ${i + 1}`)}
               style:background={hex(rgb)}
               onclick={() => ((mode = 'slot'), (slot = i))}
             ></button>
@@ -140,23 +169,23 @@
             class="custom"
             class:sel={mode === 'custom'}
             type="color"
-            aria-label="Cor personalizada"
+            aria-label={tr('Cor personalizada', 'Свой цвет')}
             bind:value={custom}
             oninput={() => (mode = 'custom')}
           />
         </div>
         <label class="check">
           <input type="checkbox" checked={mode === 'random'} onchange={(e) => (mode = e.currentTarget.checked ? 'random' : 'slot')} />
-          Aleatório
+          {tr('Aleatório', 'Случайный')}
         </label>
       </div>
     {/if}
 
     {#if noOptions}
-      <p class="hint">Este efeito não tem ajustes.</p>
+      <p class="hint">{tr('Este efeito não tem ajustes.', 'У этого эффекта нет настроек.')}</p>
     {/if}
 
-    <AsyncButton class="primary apply" label="Aplicar" busyLabel="Aplicando…" run={apply} {notify} />
+    <AsyncButton class="primary apply" label={tr('Aplicar', 'Применить')} busyLabel={tr('Aplicando…', 'Применение…')} run={apply} {notify} />
   </aside>
 </div>
 

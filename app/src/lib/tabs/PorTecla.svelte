@@ -3,6 +3,7 @@
   import Keyboard from '../Keyboard.svelte';
   import { api, hex, unhex, errMsg, type Key } from '../api';
   import AsyncButton from '../AsyncButton.svelte';
+  import { tr } from '../i18n.svelte';
 
   let { notify }: { notify: (m: string) => void } = $props();
 
@@ -49,7 +50,7 @@
   async function apply() {
     await api.applyPerkey([...dirty.entries()].map(([m, rgb]) => [m, rgb]));
     dirty = new Map();
-    notify('Cores por tecla aplicadas');
+    notify(tr('Cores por tecla aplicadas', 'Цвета клавиш применены'));
   }
 
   const fill = (m: number) => hex(colours[m] ?? [0, 0, 0]);
@@ -59,30 +60,30 @@
   <div class="stage">
     <div class="strip">
       <div class="seg">
-        <label><input type="radio" bind:group={mode} value="paint" /> Pintar</label>
-        <label><input type="radio" bind:group={mode} value="select" /> Selecionar</label>
+        <label><input type="radio" bind:group={mode} value="paint" /> {tr('Pintar', 'Рисовать')}</label>
+        <label><input type="radio" bind:group={mode} value="select" /> {tr('Selecionar', 'Выбрать')}</label>
       </div>
-      <span class="hint push">Clique ou arraste sobre as teclas para pintar</span>
+      <span class="hint push">{tr('Clique ou arraste sobre as teclas para pintar', 'Нажимайте или проводите по клавишам, чтобы раскрасить их')}</span>
     </div>
     <div class="stage-body hero">
-      {#if loading}<p class="hint">Lendo do teclado…</p>{/if}
+      {#if loading}<p class="hint">{tr('Lendo do teclado…', 'Чтение клавиатуры…')}</p>{/if}
       <Keyboard {keys} tint={fill} {selected} labelOf={(k) => k.name} onpick={pick} />
     </div>
   </div>
 
   <aside class="inspector">
     <div>
-      <h2>Cor</h2>
-      <p class="hint">Cor usada ao pintar as teclas</p>
+      <h2>{tr('Cor', 'Цвет')}</h2>
+      <p class="hint">{tr('Cor usada ao pintar as teclas', 'Цвет для раскрашивания клавиш')}</p>
     </div>
     <div class="stack">
-      <span class="label">Pincel</span>
+      <span class="label">{tr('Pincel', 'Кисть')}</span>
       <div class="row">
-        <input type="color" bind:value={paint} aria-label="Cor do pincel" />
-        <button onclick={fillAll}>Preencher tudo</button>
+        <input type="color" bind:value={paint} aria-label={tr('Cor do pincel', 'Цвет кисти')} />
+        <button onclick={fillAll}>{tr('Preencher tudo', 'Залить все')}</button>
       </div>
     </div>
-    <AsyncButton class="primary wide" label={`Aplicar (${dirty.size})`} busyLabel="Aplicando…" run={apply} {notify} disabled={dirty.size === 0} />
+    <AsyncButton class="primary wide" label={tr(`Aplicar (${dirty.size})`, `Применить (${dirty.size})`)} busyLabel={tr('Aplicando…', 'Применение…')} run={apply} {notify} disabled={dirty.size === 0} />
   </aside>
 </div>
 

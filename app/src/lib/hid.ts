@@ -1,3 +1,5 @@
+import { tr } from './i18n.svelte';
+
 // HID keyboard usages (US layout names). `code` is KeyboardEvent.code.
 export type HidKey = { code: string; label: string; usage: number };
 
@@ -66,12 +68,17 @@ export const HID_KEYS: HidKey[] = [...letters, ...digits, ...fkeys, ...named, ..
 const byCode = new Map(HID_KEYS.map((k) => [k.code, k]));
 const byUsage = new Map(HID_KEYS.map((k) => [k.usage, k]));
 
+export function keyLabel(key: HidKey): string {
+  return key.usage === 0x2c ? tr('Espaço', 'Пробел') : key.label;
+}
+
 export function fromEventCode(code: string): HidKey | undefined {
   return byCode.get(code);
 }
 
 export function labelOf(usage: number): string {
-  return byUsage.get(usage)?.label ?? `0x${usage.toString(16).padStart(2, '0')}`;
+  const key = byUsage.get(usage);
+  return key ? keyLabel(key) : `0x${usage.toString(16).padStart(2, '0')}`;
 }
 
 // Modifier bits for KeyAction::Key.mods (LCtrl 0x01 … RGui 0x80).
@@ -104,3 +111,22 @@ export const MEDIA_KEYS: { usage: number; label: string }[] = [
   { usage: 0x223, label: 'Navegador' },
   { usage: 0x194, label: 'Meu computador' },
 ];
+
+export function mediaLabel(usage: number): string {
+  const key = MEDIA_KEYS.find((m) => m.usage === usage);
+  if (!key) return tr(`Mídia 0x${usage.toString(16)}`, `Медиа 0x${usage.toString(16)}`);
+  const russian: Record<number, string> = {
+    0xcd: 'Воспроизведение/пауза',
+    0xb5: 'Следующий трек',
+    0xb6: 'Предыдущий трек',
+    0xb7: 'Стоп',
+    0xe2: 'Без звука',
+    0xe9: 'Громкость +',
+    0xea: 'Громкость −',
+    0x192: 'Калькулятор',
+    0x18a: 'Электронная почта',
+    0x223: 'Браузер',
+    0x194: 'Этот компьютер',
+  };
+  return tr(key.label, russian[usage] ?? key.label);
+}

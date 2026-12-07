@@ -3,8 +3,9 @@
   import Keyboard from '../Keyboard.svelte';
   import Kbd from '../Kbd.svelte';
   import { api, errMsg, type Key, type KeyAction, type Macro } from '../api';
-  import { HID_KEYS, MEDIA_KEYS, MOD_BITS, comboLabels } from '../hid';
+  import { HID_KEYS, MEDIA_KEYS, MOD_BITS, comboLabels, keyLabel as localizedKeyLabel, mediaLabel } from '../hid';
   import AsyncButton from '../AsyncButton.svelte';
+  import { tr } from '../i18n.svelte';
 
   let { notify }: { notify: (m: string) => void } = $props();
 
@@ -35,13 +36,13 @@
       case 'Key':
         return comboLabels(a.mods, a.usage).join('+');
       case 'Consumer':
-        return MEDIA_KEYS.find((m) => m.usage === a.usage)?.label ?? `Mídia 0x${a.usage.toString(16)}`;
+        return mediaLabel(a.usage);
       case 'Macro':
-        return `Macro ${macros[a.index]?.name ?? a.index}`;
+        return `${tr('Macro', 'Макрос')} ${macros[a.index]?.name ?? a.index}`;
       case 'Fn':
         return 'Fn';
       case 'Disabled':
-        return 'Desativada';
+        return tr('Desativada', 'Отключена');
       case 'Raw':
         return 'Raw ' + a.bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
     }
@@ -120,7 +121,7 @@
         return { type: 'Disabled' };
       case 'raw': {
         const h = rawHex.replace(/\s/g, '');
-        if (!/^[0-9a-fA-F]{8}$/.test(h)) return 'Raw precisa de 8 caracteres hex';
+        if (!/^[0-9a-fA-F]{8}$/.test(h)) return tr('Raw precisa de 8 caracteres hex', 'Raw-код должен содержать 8 шестнадцатеричных символов');
         return { type: 'Raw', bytes: Array.from({ length: 4 }, (_, i) => parseInt(h.slice(i * 2, i * 2 + 2), 16)) };
       }
     }
@@ -132,16 +133,16 @@
     if (typeof a === 'string') throw new Error(a);
     await api.setKey(layer, sel, a);
     await load();
-    notify('Tecla gravada');
+    notify(tr('Tecla gravada', 'Клавиша записана'));
   }
 
   const toggleMod = (bit: number) => (mods ^= bit);
 
   const q = $derived(query.trim().toLowerCase());
   const hit = (s: string) => s.toLowerCase().includes(q);
-  const teclas = $derived(HID_KEYS.filter((k) => hit(k.label)));
-  const midias = $derived(MEDIA_KEYS.filter((m) => hit(m.label)));
-  const desativada = $derived(hit('Desativada'));
+  const teclas = $derived(HID_KEYS.map((k) => ({ ...k, label: localizedKeyLabel(k) })).filter((k) => hit(k.label)));
+  const midias = $derived(MEDIA_KEYS.map((m) => ({ ...m, label: mediaLabel(m.usage) })).filter((m) => hit(m.label)));
+  const desativada = $derived(hit(tr('Desativada', 'Отключена')));
   const macroRows = $derived(macros.map((m, i) => ({ i, name: m.name })).filter((r) => hit(r.name)));
   const vazio = $derived(q !== '' && !teclas.length && !midias.length && !desativada && !macroRows.length);
 </script>
@@ -149,16 +150,16 @@
 <div class="workspace" aria-busy={loading}>
   <div class="stage">
     <div class="strip">
-      <span class="label">Camada</span>
+      <span class="label">{tr('Camada', 'Слой')}</span>
       <div class="seg">
-        <button aria-pressed={layer === 0} onclick={() => (layer = 0)}>Base</button>
+        <button aria-pressed={layer === 0} onclick={() => (layer = 0)}>{tr('Base', 'Основной')}</button>
         <button aria-pressed={layer === 1} onclick={() => (layer = 1)}>Fn</button>
       </div>
       {#if loadErr && !loading}
-        <p class="hint err" role="alert">Não foi possível ler esta camada.</p>
-        <button class="ghost" onclick={load}>Tentar de novo</button>
+        <p class="hint err" role="alert">{tr('Não foi possível ler esta camada.', 'Не удалось прочитать этот слой.')}</p>
+        <button class="ghost" onclick={load}>{tr('Tentar de novo', 'Повторить')}</button>
       {:else}
-        <p class="hint">{loading ? 'Lendo do teclado…' : 'Clique em uma tecla para remapear'}</p>
+        <p class="hint">{loading ? tr('Lendo do teclado…', 'Чтение клавиатуры…') : tr('Clique em uma tecla para remapear', 'Нажмите клавишу, чтобы переназначить её')}</p>
       {/if}
     </div>
     <div class="stage-body hero">
@@ -173,26 +174,26 @@
 
   <aside class="inspector">
     {#if sel === null}
-      <div class="empty"><p class="hint">Clique em uma tecla para remapear.</p></div>
+      <div class="empty"><p class="hint">{tr('Clique em uma tecla para remapear.', 'Нажмите клавишу, чтобы переназначить её.')}</p></div>
     {:else}
       {@const cur = actions[sel]}
       <div class="head">
         <h2>{label(sel)}</h2>
-        <p class="hint">Camada {layer === 0 ? 'Base' : 'Fn'}</p>
+        <p class="hint">{tr('Camada', 'Слой')} {layer === 0 ? tr('Base', 'Основной') : 'Fn'}</p>
       </div>
       <div class="card">
-        <div class="label">Ação atual</div>
+        <div class="label">{tr('Ação atual', 'Текущее действие')}</div>
         {#if cur?.type === 'Key'}
           <Kbd keys={comboLabels(cur.mods, cur.usage)} />
         {:else}
           <p>{describe(cur)}</p>
         {/if}
       </div>
-      <input type="search" placeholder="Buscar ação…" aria-label="Buscar ação" bind:value={query} />
+      <input type="search" placeholder={tr('Buscar ação…', 'Поиск действия…')} aria-label={tr('Buscar ação', 'Поиск действия')} bind:value={query} />
       <div class="picker">
         {#if teclas.length}
           <div class="group">
-            <div class="label">Teclado</div>
+            <div class="label">{tr('Teclado', 'Клавиатура')}</div>
             <div class="list">
               {#each teclas as k (k.usage)}
                 <button
@@ -208,7 +209,7 @@
         {/if}
         {#if midias.length}
           <div class="group">
-            <div class="label">Mídia</div>
+            <div class="label">{tr('Mídia', 'Медиа')}</div>
             <div class="list">
               {#each midias as m (m.usage)}
                 <button
@@ -224,7 +225,7 @@
         {/if}
         {#if macroRows.length || (!macros.length && !q)}
           <div class="group">
-            <div class="label">Macros</div>
+            <div class="label">{tr('Macros', 'Макросы')}</div>
             {#if macros.length}
               <div class="list">
                 {#each macroRows as r (r.i)}
@@ -238,47 +239,47 @@
                 {/each}
               </div>
             {:else}
-              <p class="hint">Nenhuma macro salva. Crie uma na aba Macros.</p>
+              <p class="hint">{tr('Nenhuma macro salva. Crie uma na aba Macros.', 'Нет сохранённых макросов. Создайте макрос во вкладке «Макросы».')}</p>
             {/if}
           </div>
         {/if}
         {#if desativada}
           <div class="group">
-            <div class="label">Outros</div>
+            <div class="label">{tr('Outros', 'Другое')}</div>
             <div class="list">
-              <button aria-pressed={kind === 'off'} onclick={() => (kind = 'off')}>Desativada</button>
+              <button aria-pressed={kind === 'off'} onclick={() => (kind = 'off')}>{tr('Desativada', 'Отключена')}</button>
             </div>
           </div>
         {/if}
         {#if vazio}
-          <p class="hint">Nenhuma ação encontrada.</p>
+          <p class="hint">{tr('Nenhuma ação encontrada.', 'Действия не найдены.')}</p>
         {/if}
       </div>
 
       <div class="opts">
         {#if kind === 'tecla'}
-          <div class="label">Modificadores</div>
+          <div class="label">{tr('Modificadores', 'Модификаторы')}</div>
           <div class="row">
             {#each MOD_BITS as b (b.bit)}
               <button aria-pressed={!!(mods & b.bit)} onclick={() => toggleMod(b.bit)}>{b.label}</button>
             {/each}
           </div>
         {:else if kind === 'macro'}
-          <div class="label">Modo</div>
+          <div class="label">{tr('Modo', 'Режим')}</div>
           <div class="seg">
-            <button aria-pressed={macroMode === 1} onclick={() => (macroMode = 1)}>N vezes</button>
-            <button aria-pressed={macroMode === 2} onclick={() => (macroMode = 2)}>Até soltar</button>
-            <button aria-pressed={macroMode === 4} onclick={() => (macroMode = 4)}>Até outra tecla</button>
+            <button aria-pressed={macroMode === 1} onclick={() => (macroMode = 1)}>{tr('N vezes', 'N раз')}</button>
+            <button aria-pressed={macroMode === 2} onclick={() => (macroMode = 2)}>{tr('Até soltar', 'Пока не отпущена')}</button>
+            <button aria-pressed={macroMode === 4} onclick={() => (macroMode = 4)}>{tr('Até outra tecla', 'До другой клавиши')}</button>
           </div>
           {#if macroMode === 1}
             <label class="field">
-              <span>Vezes</span>
+              <span>{tr('Vezes', 'Количество')}</span>
               <input class="num" type="number" min="1" max="255" bind:value={macroCount} />
             </label>
           {/if}
         {/if}
         <details open={kind === 'raw'}>
-          <summary class="label">Avançado: Raw</summary>
+          <summary class="label">{tr('Avançado: Raw', 'Дополнительно: Raw')}</summary>
           <label class="field">
             <span>Hex</span>
             <input
@@ -293,7 +294,7 @@
       </div>
 
       <div class="save">
-        <AsyncButton class="primary" run={save} notify={notify} label="Gravar tecla" busyLabel="Gravando…" />
+        <AsyncButton class="primary" run={save} notify={notify} label={tr('Gravar tecla', 'Записать клавишу')} busyLabel={tr('Gravando…', 'Запись…')} />
       </div>
     {/if}
   </aside>
